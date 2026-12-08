@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import glob
-import json
 import os
 import subprocess
 import sys
@@ -25,21 +24,19 @@ import zipfile
 from pathlib import Path
 
 REPO = "ggml-org/llama.cpp"
-SKIP = ("vulkan", "rocm", "cuda", "sycl", "openvino", "s390x", "arm64", "aarch64", "hip", "kompute")
+# версия llama.cpp закреплена, чтобы у всех команд была одна и та же сборка
+LLAMA_TAG = os.getenv("LLAMA_TAG", "b13075")
 
 
-def install(dest: str = "/kaggle/working/llama") -> tuple[Path, Path]:
+def install(dest: str = "/kaggle/working/llama", tag: str = LLAMA_TAG) -> tuple[Path, Path]:
     """Скачивает готовую CPU-сборку llama.cpp и исходники той же версии (для конвертера)."""
     dest_p = Path(dest)
     dest_p.mkdir(parents=True, exist_ok=True)
-    rel = json.load(urllib.request.urlopen(f"https://api.github.com/repos/{REPO}/releases/latest"))
-    tag = rel["tag_name"]
-    asset = next(a for a in rel["assets"]
-                 if "ubuntu-x64" in a["name"] and not any(s in a["name"].lower() for s in SKIP))
-    archive = dest_p / asset["name"]
+    name = f"llama-{tag}-bin-ubuntu-x64.tar.gz"
+    archive = dest_p / name
     if not archive.exists():
-        print(f"Скачиваю {asset['name']} ({tag})", flush=True)
-        urllib.request.urlretrieve(asset["browser_download_url"], archive)
+        print(f"Скачиваю {name}", flush=True)
+        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/{tag}/{name}", archive)
     bin_dir = dest_p / "bin"
     if not bin_dir.exists():
         if archive.name.endswith(".zip"):
