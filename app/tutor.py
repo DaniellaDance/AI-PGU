@@ -171,7 +171,8 @@ class HFBackend:
         import torch
 
         prompt = self.tokenizer.apply_chat_template(
-            build_messages(row, fewshot), tokenize=False, add_generation_prompt=True)
+            build_messages(row, fewshot), tokenize=False, add_generation_prompt=True,
+            enable_thinking=False)
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
         with torch.no_grad():
             out = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens,
@@ -194,6 +195,8 @@ class LlamaCppBackend:
         resp = self.requests.post(self.url, timeout=60, json={
             "messages": build_messages(row, fewshot),
             "temperature": 0, "max_tokens": self.max_tokens,
+            # Qwen3.5 по умолчанию «думает» перед ответом; репетитору это не нужно
+            "chat_template_kwargs": {"enable_thinking": False},
         })
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]

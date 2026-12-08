@@ -60,7 +60,9 @@ def make_caller(url: str | None):
 
 def evaluate(rows: list[dict], call) -> tuple[dict, list[dict]]:
     results, latencies = [], []
-    for row in rows:
+    for i, row in enumerate(rows, 1):
+        if i % 10 == 0 or i == len(rows):
+            print(f"  ...{i}/{len(rows)}", flush=True)
         start = time.perf_counter()
         try:
             parsed, raw = call(row)

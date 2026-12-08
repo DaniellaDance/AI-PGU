@@ -53,15 +53,20 @@ def install(dest: str = "/kaggle/working/llama", tag: str = LLAMA_TAG) -> tuple[
     if not src.exists():
         subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", tag,
                         f"https://github.com/{REPO}", str(src)], check=True)
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", str(src / "gguf-py")], check=True)
+        # --no-deps: не трогаем numpy и другие пакеты Kaggle
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", str(src / "gguf-py")],
+                       check=True)
     print(f"llama.cpp {tag}: {server}", flush=True)
     return server, src
 
 
 def convert(hf_dir: str, out: str, src: Path, outtype: str = "q8_0") -> str:
     """HF-модель (папка) → GGUF."""
-    subprocess.run([sys.executable, str(Path(src) / "convert_hf_to_gguf.py"), hf_dir,
-                    "--outtype", outtype, "--outfile", out], check=True)
+    res = subprocess.run([sys.executable, str(Path(src) / "convert_hf_to_gguf.py"), hf_dir,
+                          "--outtype", outtype, "--outfile", out], capture_output=True, text=True)
+    if res.returncode != 0:
+        print(res.stdout[-3000:], res.stderr[-3000:])
+        raise RuntimeError("Конвертация в GGUF не удалась")
     print(f"GGUF: {out} ({os.path.getsize(out) / 2**20:.0f} МБ)", flush=True)
     return out
 

@@ -71,11 +71,11 @@ def main() -> None:
     p.add_argument("--max-minutes", type=float, default=25.0,
                    help="бюджет на обучение в минутах; по правилам всё дообучение — не дольше 30")
     p.add_argument("--epochs", type=int, default=1)
-    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--rank", type=int, default=16)
-    p.add_argument("--layers", type=int, default=6, help="LoRA только на последних N слоях")
+    p.add_argument("--layers", type=int, default=4, help="LoRA только на последних N слоях")
     p.add_argument("--limit", type=int, default=0, help="взять только N примеров (0 — сколько успеем)")
-    p.add_argument("--max-len", type=int, default=640, help="обрезать примеры длиннее N токенов")
+    p.add_argument("--max-len", type=int, default=512, help="обрезать примеры длиннее N токенов")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 4)
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
@@ -108,7 +108,8 @@ def main() -> None:
     def encode(row):
         prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT},
                        {"role": "user", "content": user_message(row)}]
-        prompt = tok.apply_chat_template(prompt_msgs, tokenize=False, add_generation_prompt=True)
+        prompt = tok.apply_chat_template(prompt_msgs, tokenize=False, add_generation_prompt=True,
+                                       enable_thinking=False)
         target = reference_json(row) + tok.eos_token
         p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
         t_ids = tok(target, add_special_tokens=False)["input_ids"]
