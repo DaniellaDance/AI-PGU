@@ -1,22 +1,18 @@
-"""LoRA-дообучение базовой модели на CPU, не дольше 30 минут.
+"""LoRA-дообучение базовой модели в Kaggle на GPU, не дольше 30 минут.
 
-По правилам хакатона дообучение идёт только на CPU и укладывается в 30 минут.
+Обучение идёт на GPU (Kaggle T4), а готовая модель потом работает на CPU:
+адаптер сливается с базой и конвертируется в GGUF для llama.cpp
+(train/merge_adapter.py, tools/llamacpp.py) — так же, как в Docker-образе.
+
 Скрипт сам следит за временем: когда бюджет (--max-minutes) исчерпан, он
-прекращает обучение и сохраняет адаптер.
-
-Чтобы на CPU успеть больше шагов:
-  * LoRA ставится только на последние --layers слоёв модели — обратный проход
-    идёт лишь через них, нижние слои считаются один раз вперёд;
-  * длинные примеры обрезаются до --max-len токенов.
+прекращает обучение и сохраняет адаптер и статистику (train_stats.json).
+Без GPU скрипт тоже работает, но медленно: LoRA тогда ставится только на
+последние слои (--layers), чтобы успеть больше примеров.
 
 Обучающие примеры — строки CSV с эталонными ответами (ref_diagnosis, ref_hints,
 ref_check). Вход — тот же промпт, что у сервиса, цель — эталонный JSON.
 
-  python -m train.finetune_lora --csv data/train.csv --out models/adapter
-
-Результат: LoRA-адаптер в --out. Его можно подключить в hf-бэкенде
-(ADAPTER_DIR=models/adapter) или слить с базой и сконвертировать в GGUF
-(train/merge_adapter.py, затем convert_hf_to_gguf.py из llama.cpp).
+  python -m train.finetune_lora --csv data/train_2000.csv --out models/adapter
 """
 
 from __future__ import annotations
@@ -70,11 +66,13 @@ def main() -> None:
     p.add_argument("--out", default="models/adapter")
     p.add_argument("--model", default=os.getenv("MODEL_ID", DEFAULT_MODEL_ID))
     p.add_argument("--max-minutes", type=float, default=25.0,
-                   help="бюджет на обучение в минутах; по правилам всё дообучение — не дольше 30")
+                   help="бюджет на обучение в минутах; всё дообучение — не дольше 30")
     p.add_argument("--epochs", type=int, default=1)
-    p.add_argument("--lr", type=float, default=6e-4)
+    p.add_argument("--lr", type=float, default=0.0, help="0 — по умолчанию: 2e-4 на GPU, 6e-4 на CPU")
     p.add_argument("--rank", type=int, default=16)
-    p.add_argument("--layers", type=int, default=8, help="LoRA только на последних N слоях")
+    p.add_argument("--layers", type=int, default=0,
+                   help="LoRA только на последних N слоях; 0 — по умолчанию: все на GPU, 8 на CPU")
+    p.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     p.add_argument("--limit", type=int, default=0, help="взять только N примеров (0 — сколько успеем)")
     p.add_argument("--max-len", type=int, default=512, help="обрезать примеры длиннее N токенов")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 4)
@@ -87,14 +85,25 @@ def main() -> None:
     from peft import LoraConfig, get_peft_model
     from transformers import AutoTokenizer
 
-    # по правилам хакатона — только CPU
-    torch.set_num_threads(args.threads)
+    device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
+    on_gpu = device == "cuda"
+    if not args.layers:
+        args.layers = 999 if on_gpu else 8
+    if not args.lr:
+        args.lr = 2e-4 if on_gpu else 6e-4
+    if on_gpu:
+        dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        gpu = torch.cuda.get_device_name(0)
+    else:
+        dtype, gpu = torch.float32, ""
+        torch.set_num_threads(args.threads)
     random.seed(args.seed)
     torch.manual_seed(args.seed)
-    print(f"Устройство: CPU, потоков: {args.threads}; бюджет: {args.max_minutes:g} мин", flush=True)
+    print(f"Устройство: {gpu or f'CPU, потоков: {args.threads}'}; бюджет: {args.max_minutes:g} мин; "
+          f"слоёв с LoRA: {'все' if args.layers >= 999 else args.layers}; lr: {args.lr:g}", flush=True)
 
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = load_model(args.model, torch.float32)
+    model = load_model(args.model, dtype).to(device)
     model.config.use_cache = False
     targets = lora_targets(model, args.layers)
     model = get_peft_model(model, LoraConfig(
@@ -133,8 +142,8 @@ def main() -> None:
         total, n = 0.0, 0
         for row in rows:
             ids, labels = encode(row)
-            ids_t = torch.tensor([ids])
-            out = model(input_ids=ids_t, labels=torch.tensor([labels]))
+            ids_t = torch.tensor([ids], device=device)
+            out = model(input_ids=ids_t, labels=torch.tensor([labels], device=device))
             out.loss.backward()
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             opt.step()
@@ -162,10 +171,10 @@ def main() -> None:
     tok.save_pretrained(args.out)
     total_s = time.time() - t_start
     stats = {
-        "device": "cpu", "threads": args.threads, "budget_min": args.max_minutes,
+        "device": gpu or "cpu", "threads": args.threads, "budget_min": args.max_minutes,
         "examples_available": len(rows), "examples_trained": done,
         "stopped_by_budget": stop, "epochs": args.epochs,
-        "layers": args.layers, "rank": args.rank, "lr": args.lr, "max_len": args.max_len,
+        "layers": "все" if args.layers >= 999 else args.layers, "rank": args.rank, "lr": args.lr, "max_len": args.max_len,
         "trainable_params": sum(p.numel() for p in params),
         "load_min": round(load_s / 60, 2), "train_min": round(train_s / 60, 2), "total_min": round(total_s / 60, 2),
         "sec_per_example": round(train_s / max(done, 1), 2),
