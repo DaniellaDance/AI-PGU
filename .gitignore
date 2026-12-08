@@ -6,5 +6,3 @@ models/*
 !models/.gitkeep
 *.gguf
 *.safetensors
-data/train.csv
-data/validation_input.csv

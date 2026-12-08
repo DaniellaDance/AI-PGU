@@ -12,7 +12,7 @@
 Обучающие примеры — строки CSV с эталонными ответами (ref_diagnosis, ref_hints,
 ref_check). Вход — тот же промпт, что у сервиса, цель — эталонный JSON.
 
-  python -m train.finetune_lora --csv data/train_2000.csv --out models/adapter
+  python -m train.finetune_lora --csv data/train.csv --out models/adapter
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def main() -> None:
                    help="LoRA только на последних N слоях; 0 — по умолчанию: все на GPU, 8 на CPU")
     p.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     p.add_argument("--limit", type=int, default=0, help="взять только N примеров (0 — сколько успеем)")
-    p.add_argument("--max-len", type=int, default=512, help="обрезать примеры длиннее N токенов")
+    p.add_argument("--max-len", type=int, default=1024, help="обрезать примеры длиннее N токенов")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 4)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--stats", default="", help="куда записать статистику обучения (по умолчанию <out>/train_stats.json)")
