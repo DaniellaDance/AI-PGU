@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import random
 import re
@@ -78,6 +79,7 @@ def main() -> None:
     p.add_argument("--max-len", type=int, default=512, help="обрезать примеры длиннее N токенов")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 4)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--stats", default="", help="куда записать статистику обучения (по умолчанию <out>/train_stats.json)")
     args = p.parse_args()
 
     t_start = time.time()
@@ -124,6 +126,8 @@ def main() -> None:
     deadline = t_start + args.max_minutes * 60
     model.train()
     t0, done, stop = time.time(), 0, False
+    loss_log, tokens_seen = [], 0
+    load_s = t0 - t_start
     for epoch in range(args.epochs):
         random.shuffle(rows)
         total, n = 0.0, 0
@@ -138,6 +142,8 @@ def main() -> None:
             total += out.loss.item()
             n += 1
             done += 1
+            tokens_seen += len(ids)
+            loss_log.append(round(out.loss.item(), 4))
             if done % 10 == 0:
                 spent = time.time() - t0
                 print(f"  шаг {done}: loss {total / n:.4f}, {spent / done:.1f} с/шаг, "
@@ -151,10 +157,28 @@ def main() -> None:
             print("Бюджет времени исчерпан — останавливаю обучение", flush=True)
             break
 
+    train_s = time.time() - t0
     model.save_pretrained(args.out)
     tok.save_pretrained(args.out)
-    print(f"Адаптер сохранён в {args.out}. Обучено на {done} примерах, "
-          f"всего {(time.time() - t_start) / 60:.1f} мин", flush=True)
+    total_s = time.time() - t_start
+    stats = {
+        "device": "cpu", "threads": args.threads, "budget_min": args.max_minutes,
+        "examples_available": len(rows), "examples_trained": done,
+        "stopped_by_budget": stop, "epochs": args.epochs,
+        "layers": args.layers, "rank": args.rank, "lr": args.lr, "max_len": args.max_len,
+        "trainable_params": sum(p.numel() for p in params),
+        "load_min": round(load_s / 60, 2), "train_min": round(train_s / 60, 2), "total_min": round(total_s / 60, 2),
+        "sec_per_example": round(train_s / max(done, 1), 2),
+        "tokens_per_sec": round(tokens_seen / max(train_s, 1e-9), 1),
+        "loss_first10": round(sum(loss_log[:10]) / max(len(loss_log[:10]), 1), 4),
+        "loss_last10": round(sum(loss_log[-10:]) / max(len(loss_log[-10:]), 1), 4),
+        "loss": loss_log,
+    }
+    stats_path = args.stats or os.path.join(args.out, "train_stats.json")
+    with open(stats_path, "w", encoding="utf-8") as f:
+        json.dump(stats, f, ensure_ascii=False, indent=1)
+    print(f"Адаптер сохранён в {args.out}. Обучено на {done} из {len(rows)} примеров "
+          f"за {train_s / 60:.1f} мин, всего {total_s / 60:.1f} мин. Статистика: {stats_path}", flush=True)
 
 
 if __name__ == "__main__":
