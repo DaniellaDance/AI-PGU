@@ -15,7 +15,7 @@
 ## Порядок работы
 
 1. **Шаблон → свой GitHub.** Сделайте форк https://github.com/Pavlentiyys/ai-hackathon-example (или создайте свой репозиторий и залейте туда этот код). Репозиторий должен быть публичным.
-2. **Репозиторий → Kaggle.** Создайте ноутбук в Kaggle, загрузите в него `kaggle/starter.ipynb` (File → Import Notebook), подключите датасет организатора с открытым CSV, включите GPU и Internet.
+2. **Репозиторий → Kaggle.** Создайте ноутбук в Kaggle, загрузите в него `kaggle/starter.ipynb` (File → Import Notebook), включите GPU и Internet. Данные ноутбук берёт из `public_data.zip` в репозитории.
 3. **Запуск.** В первой ячейке впишите ссылку на свой репозиторий и запустите все ячейки. Ноутбук сразу покажет метрики и примеры ответов базовой модели.
 4. **Итерации.** Меняйте код в GitHub (промпт, данные, параметры дообучения), перезапускайте ноутбук и сравнивайте метрики.
 5. **Сборка.** Скачайте `model.gguf` из Output ноутбука в `models/model.gguf`, соберите и проверьте образ локально (`make docker-build`, `make docker-run`, `make docker-bench`).
@@ -34,7 +34,8 @@
 │   ├── finetune_lora.py  # LoRA-дообучение на CSV
 │   └── merge_adapter.py  # слияние адаптера с базой (для GGUF)
 ├── kaggle/starter.ipynb  # ноутбук: метрики, дообучение, экспорт модели
-├── data/open_sample.csv  # 50 синтетических примеров (полный CSV — в датасете организатора)
+├── public_data.zip      # открытые данные: train.csv (5000) и validation_input.csv (200)
+├── data/open_sample.csv  # 50 записей из train.csv для быстрых проверок
 ├── models/               # сюда кладётся model.gguf (в git не коммитится)
 ├── docker/entrypoint.sh  # запуск llama-server + сервиса в контейнере
 ├── Dockerfile
@@ -82,7 +83,12 @@ curl -s localhost:8000/tutor -H 'Content-Type: application/json' -d '{
 
 ## Данные
 
-`data/open_sample.csv` — 50 синтетических записей (математика, физика, казахский язык; ru и kk). Колонки:
+`public_data.zip` — открытые данные хакатона (синтетические; математика, физика, информатика, казахский язык; ru и kk):
+
+- `train.csv` — 5000 записей с разметкой и эталонными ответами, для обучения;
+- `validation_input.csv` — 200 записей без разметки: на них считайте метрики и отправляйте ответы на пробную оценку судьёй.
+
+Распаковка: `unzip public_data.zip -d data`. `data/open_sample.csv` — 50 записей из `train.csv`. Колонки:
 
 | Колонка | Описание |
 | --- | --- |
