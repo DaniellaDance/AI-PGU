@@ -8,15 +8,15 @@
  "check_question": "Сколько получится 1/2 + 1/2 твоим способом? Похоже на правду?"}
 ```
 
-Базовая модель — **Qwen3.5-0.8B**. Дообучение — в **Kaggle**, итоговое решение — **Docker-образ** (8 ГБ RAM, 4 CPU, без сети). Полные требования — в техническом задании.
+Базовая модель — **Qwen3.5-0.8B**. Дообучение — в **Kaggle, только на CPU и не дольше 30 минут**, итоговое решение — **Docker-образ** (8 ГБ RAM, 4 CPU, без сети). Полные требования — в техническом задании.
 
 > Это стартовый пример, а не сильное решение. Промпт, few-shot, данные, дообучение, постобработку меняйте как угодно в рамках правил ТЗ.
 
 ## Порядок работы
 
 1. **Шаблон → свой GitHub.** Сделайте форк https://github.com/Pavlentiyys/ai-hackathon-example (или создайте свой репозиторий и залейте туда этот код). Репозиторий должен быть публичным.
-2. **Репозиторий → Kaggle.** Создайте ноутбук в Kaggle, загрузите в него `kaggle/starter.ipynb` (File → Import Notebook), включите GPU и Internet. Данные ноутбук берёт из `public_data.zip` в репозитории.
-3. **Запуск.** В первой ячейке впишите ссылку на свой репозиторий и запустите все ячейки. Ноутбук сразу покажет метрики и примеры ответов базовой модели.
+2. **Репозиторий → Kaggle.** Создайте ноутбук в Kaggle, загрузите в него `kaggle/starter.ipynb` (File → Import Notebook), Accelerator — **None** (только CPU), Internet — On. Данные ноутбук берёт из `public_data.zip` в репозитории.
+3. **Запуск.** В первой ячейке впишите ссылку на свой репозиторий и запустите все ячейки (около часа). Ноутбук покажет метрики и примеры ответов базовой модели, дообучит её на CPU (не дольше 30 минут), снова покажет метрики и соберёт `model.gguf`.
 4. **Итерации.** Меняйте код в GitHub (промпт, данные, параметры дообучения), перезапускайте ноутбук и сравнивайте метрики.
 5. **Сборка.** Скачайте `model.gguf` из Output ноутбука в `models/model.gguf`, соберите и проверьте образ локально (`make docker-build`, `make docker-run`, `make docker-bench`).
 6. **Сдача до 10 декабря, 23:59:** ссылка на GitHub-репозиторий, ссылка на Kaggle-ноутбук, тег образа.
@@ -30,11 +30,12 @@
 │   └── server.py         # HTTP-сервис POST /tutor (FastAPI)
 ├── prompts/system.txt    # системный промпт репетитора
 ├── bench/run_bench.py    # метрики и примеры ответов
+├── tools/llamacpp.py     # llama.cpp в Kaggle: установка, конвертация в GGUF, сервер
 ├── train/
-│   ├── finetune_lora.py  # LoRA-дообучение на CSV
+│   ├── finetune_lora.py  # LoRA-дообучение на CPU, не дольше 30 минут
 │   └── merge_adapter.py  # слияние адаптера с базой (для GGUF)
 ├── kaggle/starter.ipynb  # ноутбук: метрики, дообучение, экспорт модели
-├── public_data.zip      # открытые данные: train.csv (5000) и validation_input.csv (200)
+├── public_data.zip       # открытые данные: train.csv (5000) и validation_input.csv (200)
 ├── data/open_sample.csv  # 50 записей из train.csv для быстрых проверок
 ├── models/               # сюда кладётся model.gguf (в git не коммитится)
 ├── docker/entrypoint.sh  # запуск llama-server + сервиса в контейнере
@@ -63,8 +64,8 @@ curl -s localhost:8000/tutor -H 'Content-Type: application/json' -d '{
 | `TUTOR_BACKEND` | Где | Что нужно |
 | --- | --- | --- |
 | `rule` | везде | ничего; шаблонный ответ, базовая линия |
-| `hf` | Kaggle (GPU) | `requirements-gpu.txt`; `MODEL_ID`, опционально `ADAPTER_DIR` |
-| `llamacpp` | Docker-образ | запущенный llama-server (`LLAMA_URL`) и `models/model.gguf` |
+| `hf` | локально, для отладки | `requirements-train.txt`; `MODEL_ID`, опционально `ADAPTER_DIR` |
+| `llamacpp` | Docker-образ и Kaggle | запущенный llama-server (`LLAMA_URL`) и GGUF-модель; в Kaggle его поднимает `tools/llamacpp.py` |
 
 Другие переменные: `FEWSHOT_K` — сколько примеров из CSV подставлять в промпт (по умолчанию 2), `MAX_NEW_TOKENS` — лимит длины ответа (256).
 

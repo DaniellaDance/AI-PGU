@@ -1,5 +1,0 @@
-# Для Kaggle / GPU: модель через transformers и LoRA-дообучение.
-# torch уже установлен в Kaggle; для Qwen3.5 нужна свежая версия transformers.
-transformers
-peft
-accelerate

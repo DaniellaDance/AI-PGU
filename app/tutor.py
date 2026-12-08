@@ -2,7 +2,7 @@
 
 Бэкенды (переменная окружения TUTOR_BACKEND):
   rule      — шаблонный ответ без модели; базовая линия и проверка, что всё работает.
-  hf        — transformers (Kaggle GPU или локально). Модель: MODEL_ID, адаптер: ADAPTER_DIR.
+  hf        — transformers (локально, для отладки). Модель: MODEL_ID, адаптер: ADAPTER_DIR.
   llamacpp  — llama-server (OpenAI-совместимый API) по адресу LLAMA_URL; так работает Docker-образ.
 
 Это ПРИМЕР. Команды меняют промпт, few-shot, постобработку, дообучение — всё, что угодно,
@@ -143,7 +143,7 @@ class RuleBackend:
 
 
 class HFBackend:
-    """transformers. На Kaggle — GPU, локально — CPU (медленно)."""
+    """transformers. На CPU медленно — для отладки; метрики считайте через llamacpp."""
 
     def __init__(self):
         import torch

@@ -24,10 +24,10 @@ def main() -> None:
 
     try:
         from transformers import AutoModelForCausalLM
-        base = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float16)
+        base = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32)
     except (ValueError, KeyError):
         from transformers import AutoModelForImageTextToText
-        base = AutoModelForImageTextToText.from_pretrained(args.model, torch_dtype=torch.float16)
+        base = AutoModelForImageTextToText.from_pretrained(args.model, torch_dtype=torch.float32)
     merged = PeftModel.from_pretrained(base, args.adapter).merge_and_unload()
     merged.save_pretrained(args.out)
     AutoTokenizer.from_pretrained(args.model).save_pretrained(args.out)
