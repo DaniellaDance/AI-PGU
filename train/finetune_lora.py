@@ -71,9 +71,9 @@ def main() -> None:
     p.add_argument("--max-minutes", type=float, default=25.0,
                    help="бюджет на обучение в минутах; по правилам всё дообучение — не дольше 30")
     p.add_argument("--epochs", type=int, default=1)
-    p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--lr", type=float, default=6e-4)
     p.add_argument("--rank", type=int, default=16)
-    p.add_argument("--layers", type=int, default=4, help="LoRA только на последних N слоях")
+    p.add_argument("--layers", type=int, default=8, help="LoRA только на последних N слоях")
     p.add_argument("--limit", type=int, default=0, help="взять только N примеров (0 — сколько успеем)")
     p.add_argument("--max-len", type=int, default=512, help="обрезать примеры длиннее N токенов")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 4)
