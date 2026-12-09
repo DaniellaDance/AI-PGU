@@ -153,3 +153,32 @@ make docker-bench        # в другом терминале
 ## Лицензия
 
 MIT
+
+## Наш подход (AI-PGU)
+
+- Базовая модель: Qwen3.5-0.8B (без замены, как требует ТЗ).
+- Дообучение: LoRA/SFT в Kaggle на GPU T4 x2, данные — `data/train.csv` (2000 записей с эталонными ответами). Ноутбук: `kaggle/train.ipynb` (и `kaggle/train.py`).
+- Сборка CPU: merged-модель конвертируется в GGUF и квантуется в Q4_K_M (`models/model.gguf`).
+- Сервис: FastAPI `POST /tutor`, бэкенд llamacpp в Docker; промпт в `prompts/system.txt`; few-shot подбираются по языку, предмету и близости задачи.
+- Защита от утечек: `app/leak.py` + `remove_leaks` в `app/tutor.py`; при утечке шаг/диагноз заменяются безопасным текстом.
+- Автономность: образ работает без сети на 4 CPU / 8 ГБ RAM; все данные и веса внутри образа.
+
+## ИИ-инструменты
+
+При разработке использовался ИИ-ассистент (Codebuff/Buffy) для чтения шаблона, правок кода, подготовки Kaggle-ноутбука и документации. Внутри образа работает только базовая модель Qwen3.5-0.8B.
+
+## Запуск
+
+```bash
+pip install -r requirements.txt
+make bench        # rule-бэкенд, проверка формата/утечек/языка/скорости
+make serve        # сервис на http://localhost:8000
+```
+
+Сборка образа:
+
+```bash
+make docker-build
+make docker-run
+make docker-bench
+```

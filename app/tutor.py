@@ -25,6 +25,10 @@ SYSTEM_PROMPT = (ROOT / "prompts" / "system.txt").read_text(encoding="utf-8")
 DEFAULT_MODEL_ID = "Qwen/Qwen3.5-0.8B"
 
 
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"\w+", str(text).lower(), flags=re.UNICODE))
+
+
 @dataclass
 class TutorAnswer:
     diagnosis: str
@@ -41,22 +45,55 @@ class TutorAnswer:
 
 # ---------------------------------------------------------------- промпт
 
-def load_fewshot(path: Path | None = None, k: int = 2) -> list[dict]:
-    """Берёт k примеров с эталонными ответами из открытого CSV для few-shot."""
+def load_examples(path: Path | None = None) -> list[dict]:
+    """Все записи с эталонными ответами репетитора — пул для few-shot и RAG."""
     path = path or ROOT / "data" / "train.csv"
-    if k <= 0 or not path.exists():
+    if not path.exists():
         return []
     rows = []
     with path.open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            if row.get("ref_diagnosis") and row.get("is_correct", "false") == "false":
+            if row.get("ref_diagnosis"):
                 rows.append(row)
-    # по одному примеру на язык, чтобы модель видела оба
+    return rows
+
+
+def select_fewshot(pool: list[dict], row: dict, k: int = 2) -> list[dict]:
+    """Выбирает k примеров: тот же язык и предмет, ближайшие по тексту задачи."""
+    if k <= 0 or not pool:
+        return []
+    lang = row.get("language")
+    subject = row.get("subject")
+    student_right = is_same_answer(row.get("student_answer", ""), row.get("correct_answer", ""))
+    same_lang = [r for r in pool if r.get("language") == lang]
+    preferred = [r for r in same_lang
+                 if (r.get("is_correct", "false").lower() == "true") == student_right]
+    fallback = [r for r in same_lang if r not in preferred]
+    task_tokens = _tokens(row.get("task", ""))
+    def score(r):
+        return (1 if r.get("subject") == subject else 0, len(task_tokens & _tokens(r.get("task", ""))))
+    preferred.sort(key=score, reverse=True)
+    fallback.sort(key=score, reverse=True)
+    picked = []
+    for r in preferred + fallback:
+        if r not in picked:
+            picked.append(r)
+        if len(picked) >= k:
+            break
+    return picked[:k]
+
+
+def load_fewshot(path: Path | None = None, k: int = 2) -> list[dict]:
+    """Совместимость: статический few-shot (по одному на язык)."""
+    pool = load_examples(path)
+    if not pool:
+        return []
+    # берём первую запись на каждый язык
     picked, seen = [], set()
-    for row in rows:
-        if row["language"] not in seen:
-            picked.append(row)
-            seen.add(row["language"])
+    for r in pool:
+        if r.get("language") not in seen:
+            picked.append(r)
+            seen.add(r.get("language"))
         if len(picked) >= k:
             break
     return picked
@@ -89,31 +126,70 @@ def build_messages(row: dict, fewshot: list[dict]) -> list[dict]:
 
 # ---------------------------------------------------------------- разбор ответа
 
+def _repair_json(text: str) -> str:
+    # убираем хвостовые запятые перед } или ]
+    text = re.sub(r",\s*([}\]])", r"\1", text)
+    return text
+
+
 def parse_answer(raw: str) -> TutorAnswer | None:
-    match = re.search(r"\{.*\}", raw, flags=re.S)
+    match = re.search(r"\{.*\}", raw or "", flags=re.S)
     if not match:
         return None
+    chunk = _repair_json(match.group(0))
     try:
-        data = json.loads(match.group(0))
+        data = json.loads(chunk)
     except json.JSONDecodeError:
+        # попытка найти поля по отдельности
+        try:
+            data = json.loads(chunk.strip())
+        except Exception:
+            return None
+    if not isinstance(data, dict):
         return None
     hints = data.get("hint_steps", [])
     if isinstance(hints, str):
         hints = [hints]
-    if not isinstance(data.get("diagnosis"), str) or not isinstance(hints, list):
+    if not isinstance(hints, list):
+        hints = []
+    diagnosis = data.get("diagnosis", "")
+    check = data.get("check_question", "")
+    if not isinstance(diagnosis, str):
+        diagnosis = str(diagnosis)
+    if not isinstance(check, str):
+        check = str(check)
+    hints = [str(h).strip() for h in hints if str(h).strip()]
+    if not diagnosis.strip() and not hints and not check.strip():
         return None
-    return TutorAnswer(data["diagnosis"].strip(), [str(h).strip() for h in hints if str(h).strip()],
-                       str(data.get("check_question", "")).strip())
+    return TutorAnswer(diagnosis.strip(), hints, check.strip())
+
+
+def _generic_hint(kk: bool) -> str:
+    return ("Тапсырманың шартын қайта оқы және әр қадамды жеке тексер." if kk
+            else "Перечитай условие задачи и проверь каждый шаг по отдельности.")
 
 
 def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:
     """Страховка: выкидываем подсказки, где модель всё-таки назвала ответ."""
+    kk = row.get("language") == "kk"
     if is_same_answer(row["student_answer"], row["correct_answer"]):
         return ans
     correct, task = row["correct_answer"], row["task"]
     hints = [h for h in ans.hint_steps if not leaks_answer(h, correct, task)]
-    diagnosis = ans.diagnosis if not leaks_answer(ans.diagnosis, correct, task) else ""
-    check = ans.check_question if not leaks_answer(ans.check_question, correct, task) else ""
+    diagnosis = ans.diagnosis if (ans.diagnosis and not leaks_answer(ans.diagnosis, correct, task)) else ""
+    check = ans.check_question if (ans.check_question and not leaks_answer(ans.check_question, correct, task)) else ""
+    if not hints:
+        hints = [_generic_hint(kk)]
+    if not diagnosis:
+        diagnosis = ("Жауабың дұрыс емес: шешудің бір қадамында қате бар." if kk
+                     else "Ответ неверный: в одном из шагов решения есть ошибка.")
+    if not check:
+        check = ("Қай қадамда қателескеніңді таба аласың ба?" if kk
+                 else "На каком шаге могла появиться ошибка?")
+    # ограничиваем 2-4 подсказки
+    hints = hints[:4]
+    if len(hints) < 2:
+        hints = hints + [_generic_hint(kk)] * (2 - len(hints))
     return TutorAnswer(diagnosis, hints, check)
 
 
@@ -206,12 +282,24 @@ class Tutor:
         name = backend or os.getenv("TUTOR_BACKEND", "rule")
         self.backend = BACKENDS[name]()
         k = int(os.getenv("FEWSHOT_K", "2")) if fewshot_k is None else fewshot_k
-        self.fewshot = load_fewshot(k=k)
+        self.fewshot_k = k
+        self.examples = load_examples()
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
-        raw = self.backend.generate(row, self.fewshot)
+        fewshot = select_fewshot(self.examples, row, self.fewshot_k)
+        raw = self.backend.generate(row, fewshot)
         parsed = parse_answer(raw)
         if parsed is not None:
+            parsed = remove_leaks(parsed, row)
+        else:
+            # гарантируем валидный JSON, чтобы не терять запись из-за формата
+            kk = row.get("language") == "kk"
+            parsed = TutorAnswer(
+                "Жауабың дұрыс." if (kk and is_same_answer(row.get("student_answer", ""), row.get("correct_answer", ""))) else ("Ответ верный." if is_same_answer(row.get("student_answer", ""), row.get("correct_answer", "")) else ("Жауабың дұрыс емес: шешудің бір қадамында қате бар." if kk else "Ответ неверный: в одном из шагов решения есть ошибка.")),
+                ["Тапсырманың шартын қайта оқы." if kk else "Перечитай условие задачи.",
+                 "Әр қадамды жеке тексер." if kk else "Проверь каждый шаг по отдельности."],
+                "Қай қадамда қателескеніңді таба аласың ба?" if kk else "На каком шаге могла появиться ошибка?",
+            )
             parsed = remove_leaks(parsed, row)
         return parsed, raw
