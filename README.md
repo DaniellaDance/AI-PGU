@@ -157,7 +157,7 @@ MIT
 ## Наш подход (AI-PGU)
 
 - Базовая модель: Qwen3.5-0.8B (без замены, как требует ТЗ).
-- Дообучение: LoRA/SFT в Kaggle на GPU T4 x2, данные — `data/train.csv` (2000 записей с эталонными ответами). Ноутбук: `kaggle/train.ipynb` (и `kaggle/train.py`).
+- Дообучение: LoRA/SFT в Kaggle на GPU T4 x2, данные — `data/train.csv` (2000 записей с эталонными ответами). Ноутбук: `kaggle/finetune_qwen35_08b.ipynb` (обучает на одной T4, затем merge LoRA, бенч на `data/check.csv` и экспорт GGUF Q8_0).
 - Сборка CPU: merged-модель конвертируется в GGUF и квантуется в Q4_K_M (`models/model.gguf`).
 - Сервис: FastAPI `POST /tutor`, бэкенд llamacpp в Docker; промпт в `prompts/system.txt`; few-shot подбираются по языку, предмету и близости задачи.
 - Защита от утечек: `app/leak.py` + `remove_leaks` в `app/tutor.py`; при утечке шаг/диагноз заменяются безопасным текстом.
