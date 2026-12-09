@@ -3,8 +3,13 @@
 set -euo pipefail
 
 if [ ! -f "${MODEL_PATH}" ]; then
-  echo "Нет модели ${MODEL_PATH}: положите GGUF-файл в models/model.gguf (см. README)" >&2
-  exit 1
+  if [ -n "${BASE_MODEL_PATH:-}" ] && [ -f "${BASE_MODEL_PATH}" ]; then
+    echo "Нет ${MODEL_PATH} — запускаю базовую модель без дообучения (${BASE_MODEL_PATH})" >&2
+    MODEL_PATH="${BASE_MODEL_PATH}"
+  else
+    echo "Нет модели ${MODEL_PATH}: положите GGUF-файл в models/model.gguf (см. README)" >&2
+    exit 1
+  fi
 fi
 
 LLAMA_BIN="${LLAMA_BIN:-/app/llama-server}"

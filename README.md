@@ -23,10 +23,21 @@
 
 ## Порядок работы
 
-1. **Шаблон → свой GitHub.** Сделайте форк https://github.com/Pavlentiyys/ai-hackathon-example (или создайте свой репозиторий и залейте туда этот код). Репозиторий должен быть публичным.
+1. **Шаблон → свой GitHub.** Сделайте форк https://github.com/Pavlentiyys/ai-hackathon-example (или создайте свой репозиторий и залейте туда этот код). Репозиторий должен быть публичным, лицензия — MIT или Apache-2.0.
 2. **Kaggle-ноутбук.** Создайте ноутбук в Kaggle, Accelerator — **GPU T4 x2**, Internet — On. Ноутбук клонирует ваш репозиторий, дообучает модель и сохраняет GGUF в Output. Положите его копию в репозиторий в папку `kaggle/`.
 3. **Сборка.** Скачайте GGUF из Output в `models/model.gguf`, соберите и проверьте образ локально (`make docker-build`, `make docker-run`, `make docker-bench`).
-4. **Сдача до 10 декабря, 23:59:** ссылка на GitHub-репозиторий, ссылка на Kaggle-ноутбук, тег образа. Ноутбук должен воспроизводить модель из образа.
+4. **Релиз с моделью.** `model.gguf` слишком большой для git: создайте в своём репозитории релиз (Releases → Draft a new release) и прикрепите к нему файл `model.gguf`.
+5. **Сдача до 10 декабря, 23:59:** ссылка на репозиторий, ссылка на релиз с `model.gguf` и ссылка на Kaggle-ноутбук. Образ жюри собирает само: клонирует репозиторий (последний коммит до срока), кладёт `model.gguf` из релиза в `models/` и выполняет `docker build`. Ноутбук должен воспроизводить эту модель.
+
+## Базовый образ
+
+`Dockerfile` строится `FROM ghcr.io/pavlentiyys/ai-hackathon-base:latest`. В базовом образе уже есть:
+
+- llama.cpp закреплённой версии (`llama-server`, CPU);
+- Python и зависимости сервиса;
+- базовая модель Qwen3.5-0.8B без дообучения — `/opt/models/base.gguf`. Если `models/model.gguf` нет, контейнер запускает её, так что образ работает даже до дообучения.
+
+Как собран базовый образ — `base/Dockerfile` и `.github/workflows/base-image.yml`.
 
 ## Структура
 
@@ -45,6 +56,7 @@
 │   └── open_sample.csv      # 50 записей из train.csv для быстрых проверок и few-shot
 ├── models/               # сюда кладётся model.gguf (в git не коммитится)
 ├── docker/entrypoint.sh  # запуск llama-server + сервиса в контейнере
+├── base/Dockerfile       # базовый образ организатора (собирается GitHub Actions)
 ├── Dockerfile
 └── Makefile
 ```
@@ -116,7 +128,7 @@ curl -s localhost:8000/tutor -H 'Content-Type: application/json' -d '{
 ## Сборка образа
 
 ```bash
-# models/model.gguf — ваша модель из Kaggle
+# models/model.gguf — ваша модель из Kaggle (без неё запустится базовая модель)
 make docker-build
 make docker-run          # в лимитах ТЗ: --cpus=4 --memory=8g
 make docker-bench        # в другом терминале

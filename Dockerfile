@@ -1,11 +1,8 @@
-# Образ решения. В день хакатона BASE_IMAGE — базовый образ организатора
-# (llama.cpp + Qwen3.5-0.8B). Здесь для примера — официальный образ llama-server.
-ARG BASE_IMAGE=ghcr.io/ggml-org/llama.cpp:server
+# Образ решения команды. Базовый образ организатора уже содержит llama.cpp (CPU),
+# Python с зависимостями сервиса и базовую модель Qwen3.5-0.8B (/opt/models/base.gguf).
+# Сборка базового образа — base/Dockerfile.
+ARG BASE_IMAGE=ghcr.io/pavlentiyys/ai-hackathon-base:latest
 FROM ${BASE_IMAGE}
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-pip curl \
- && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv/tutor
 COPY requirements.txt .
