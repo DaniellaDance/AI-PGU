@@ -43,7 +43,7 @@ class TutorAnswer:
 
 def load_fewshot(path: Path | None = None, k: int = 2) -> list[dict]:
     """Берёт k примеров с эталонными ответами из открытого CSV для few-shot."""
-    path = path or ROOT / "data" / "open_sample.csv"
+    path = path or ROOT / "data" / "train.csv"
     if k <= 0 or not path.exists():
         return []
     rows = []

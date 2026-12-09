@@ -1,7 +1,7 @@
 """Локальная проверка репетитора: метрики + примеры ответов.
 
 Примеры:
-  python -m bench.run_bench                          # rule-бэкенд, data/open_sample.csv
+  python -m bench.run_bench                          # rule-бэкенд, data/check.csv
   TUTOR_BACKEND=hf python -m bench.run_bench         # модель через transformers (Kaggle)
   python -m bench.run_bench --url http://localhost:8000   # проверка запущенного сервиса / Docker
 
@@ -133,7 +133,7 @@ def send_to_judge(results: list[dict], judge_url: str, token: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--csv", default="data/open_sample.csv")
+    parser.add_argument("--csv", default="data/check.csv")
     parser.add_argument("--url", help="адрес запущенного сервиса, напр. http://localhost:8000")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--examples", type=int, default=3)
