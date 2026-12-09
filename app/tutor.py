@@ -2,11 +2,11 @@
 
 Бэкенды (переменная окружения TUTOR_BACKEND):
   rule      — шаблонный ответ без модели; базовая линия и проверка, что всё работает.
-  hf        — transformers (локально, для отладки). Модель: MODEL_ID, адаптер: ADAPTER_DIR.
+  hf        — transformers (локально, для отладки). Модель: MODEL_ID (имя на HF или локальная папка).
   llamacpp  — llama-server (OpenAI-совместимый API) по адресу LLAMA_URL; так работает Docker-образ.
 
-Это ПРИМЕР. Команды меняют промпт, few-shot, постобработку, дообучение — всё, что угодно,
-в рамках правил ТЗ.
+Это КАРКАС с базовой моделью без дообучения. Дообучение, сборку GGUF, промпт и постобработку
+команды делают сами в рамках правил ТЗ.
 """
 
 from __future__ import annotations
@@ -159,10 +159,6 @@ class HFBackend:
             # Qwen3.5 опубликована как image-text-to-text; текстовую часть грузим так
             from transformers import AutoModelForImageTextToText
             model = AutoModelForImageTextToText.from_pretrained(model_id, torch_dtype=dtype)
-        adapter = os.getenv("ADAPTER_DIR")
-        if adapter and Path(adapter).exists():
-            from peft import PeftModel
-            model = PeftModel.from_pretrained(model, adapter)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = model.to(self.device).eval()
         self.max_new_tokens = int(os.getenv("MAX_NEW_TOKENS", "256"))
