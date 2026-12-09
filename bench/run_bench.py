@@ -1,4 +1,4 @@
-"""Локальная проверка репетитора: метрики + примеры ответов.
+"""Локальная проверка репетитора: метрики и ответы модели, отчёт BENCH_REPORT.md.
 
 Примеры:
   python -m bench.run_bench                          # rule-бэкенд, data/check.csv
@@ -13,8 +13,8 @@
 Оценку качества (диагноз, путь к решению) даёт LLM-судья — см. --judge.
 
 После каждого прогона пишется отчёт BENCH_REPORT.md (и копия в reports/):
-метрики модели и её ответы на все задачи. Этот файл сдаётся через Google-форму.
-Последний BENCH_REPORT.md команда коммитит и сдаёт вместе с репозиторием.
+метрики модели и её ответы на все задачи. Отчёт полного прогона финальной модели
+команда прикладывает к Google-форме при сдаче и коммитит в репозиторий.
 """
 
 from __future__ import annotations
@@ -142,7 +142,8 @@ def main() -> None:
     parser.add_argument("--csv", default="data/check.csv")
     parser.add_argument("--url", help="адрес запущенного сервиса, напр. http://localhost:8000")
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--examples", type=int, default=3)
+    parser.add_argument("--examples", type=int, default=3,
+                        help="сколько ответов показать в консоли (в отчёт попадают все)")
     parser.add_argument("--out", default="bench_results.json")
     parser.add_argument("--judge", action="store_true",
                         help="отправить ответы LLM-судье (нужны JUDGE_URL и TEAM_TOKEN)")
