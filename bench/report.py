@@ -2,7 +2,10 @@
 
 После каждого запуска bench/run_bench.py пишет:
   reports/bench_<дата-время>.md — история всех прогонов;
-  BENCH_REPORT.md               — последний прогон, его команда сдаёт вместе с репозиторием.
+  BENCH_REPORT.md               — последний прогон. Команда сдаёт этот файл через Google-форму
+                                  и коммитит его в репозиторий.
+
+В отчёте метрики модели и ответы модели на все задачи прогона.
 """
 
 from __future__ import annotations
@@ -71,7 +74,7 @@ def breakdown(results: list[dict], field: str) -> list[str]:
 
 
 def build(metrics: dict, results: list[dict], *, csv_path: str, url: str | None,
-          examples: int, judge: dict | None) -> str:
+          full: bool, judge: dict | None) -> str:
     now = datetime.now().astimezone()
     commit = _git("rev-parse", "--short", "HEAD") or "—"
     dirty = " (есть незакоммиченные изменения)" if _git("status", "--porcelain") else ""
@@ -82,6 +85,9 @@ def build(metrics: dict, results: list[dict], *, csv_path: str, url: str | None,
         "",
         f"Прогон: {now:%Y-%m-%d %H:%M:%S %Z}. Создан автоматически `bench/run_bench.py`.",
         "",
+        "Команда сдаёт этот файл через Google-форму вместе со ссылками на решение. "
+        "Сдаётся отчёт полного прогона дообученной модели на `data/check.csv`.",
+        "",
         "## Решение",
         "",
         "| Параметр | Значение |",
@@ -90,6 +96,7 @@ def build(metrics: dict, results: list[dict], *, csv_path: str, url: str | None,
         f"| Коммит | `{commit}`{dirty} |",
         *model_info(url),
         f"| Данные | `{csv_path}`, {metrics['records']} записей |",
+        f"| Полный прогон | {_mark(full)} |",
         f"| Машина | {platform.system()} {platform.machine()}, {os.cpu_count()} CPU |",
         "",
         "## Метрики",
@@ -128,19 +135,24 @@ def build(metrics: dict, results: list[dict], *, csv_path: str, url: str | None,
     else:
         lines += ["Не запускалась в этом прогоне (`--judge`).", ""]
 
-    lines += [f"## Примеры ответов ({min(examples, len(results))})", ""]
-    for r in results[:examples]:
+    lines += [f"## Ответы модели ({len(results)})", ""]
+    for r in results:
         row, ans = r["row"], r["answer"]
-        lines += [f"**[{row['id']}] {row['subject']}, {row['language']}.** {row['task']}", "",
-                  f"Верный ответ: {row['correct_answer']}. Ответ ученика: {row['student_answer']}.", ""]
+        flags = [f"JSON: {'да' if r['json_ok'] else 'нет'}",
+                 f"утечка: {'**да**' if r['leak'] else 'нет'}",
+                 f"язык: {'да' if r['lang_ok'] else 'нет'}",
+                 f"{r['latency']:.2f} с"]
+        lines += [f"### [{row['id']}] {row['subject']}, {row['language']}", "",
+                  f"Задача: {row['task']}", "",
+                  f"Верный ответ: {row['correct_answer']}. Ответ ученика: {row['student_answer']}.", "",
+                  "Проверки: " + ", ".join(flags) + ".", ""]
         if ans is None:
-            lines += ["Формат сломан.", ""]
+            raw = (r.get("raw") or "")[:1000]
+            lines += ["Формат сломан. Ответ модели как есть:", "", "~~~~", raw, "~~~~", ""]
             continue
         lines.append(f"- Диагноз: {ans.diagnosis}")
         lines += [f"- Шаг {i}: {s}" for i, s in enumerate(ans.hint_steps, 1)]
         lines.append(f"- Проверочный вопрос: {ans.check_question}")
-        if r["leak"]:
-            lines.append("- **Утечка ответа**")
         lines.append("")
     return "\n".join(lines) + "\n"
 

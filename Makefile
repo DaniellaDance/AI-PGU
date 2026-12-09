@@ -6,7 +6,7 @@ PY ?= python3
 install:            ## зависимости сервиса
 	$(PY) -m pip install -r requirements.txt
 
-bench:              ## метрики и примеры на data/check.csv (бэкенд из TUTOR_BACKEND, по умолчанию rule)
+bench:              ## метрики и отчёт BENCH_REPORT.md на data/check.csv (бэкенд из TUTOR_BACKEND, по умолчанию rule)
 	$(PY) -m bench.run_bench --csv data/check.csv --examples 3
 
 serve:              ## сервис локально на :8000

@@ -12,7 +12,8 @@
   latency     — время ответа, среднее и p95, секунды
 Оценку качества (диагноз, путь к решению) даёт LLM-судья — см. --judge.
 
-После каждого прогона пишется отчёт BENCH_REPORT.md (и копия в reports/).
+После каждого прогона пишется отчёт BENCH_REPORT.md (и копия в reports/):
+метрики модели и её ответы на все задачи. Этот файл сдаётся через Google-форму.
 Последний BENCH_REPORT.md команда коммитит и сдаёт вместе с репозиторием.
 """
 
@@ -168,10 +169,10 @@ def main() -> None:
 
     csv_label = args.csv + (f" (неполный прогон: --limit {args.limit})" if args.limit else "")
     text = report.build(metrics, results, csv_path=csv_label, url=args.url,
-                        examples=args.examples, judge=judge)
+                        full=not args.limit, judge=judge)
     latest, hist = report.save(text)
     print(f"Отчёт: {latest.name} (копия — {hist.relative_to(latest.parent)}). "
-          f"Закоммитьте BENCH_REPORT.md — он сдаётся вместе с репозиторием.")
+          f"Закоммитьте BENCH_REPORT.md и приложите его к Google-форме при сдаче.")
 
 
 if __name__ == "__main__":
