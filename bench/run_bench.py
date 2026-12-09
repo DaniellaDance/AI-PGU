@@ -11,6 +11,9 @@
   lang_ok     — доля ответов на языке записи
   latency     — время ответа, среднее и p95, секунды
 Оценку качества (диагноз, путь к решению) даёт LLM-судья — см. --judge.
+
+После каждого прогона пишется отчёт BENCH_REPORT.md (и копия в reports/).
+Последний BENCH_REPORT.md команда коммитит и сдаёт вместе с репозиторием.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import time
 from pathlib import Path
 
 from app.leak import is_same_answer, leaks_answer
+from bench import report
 from app.tutor import TutorAnswer, parse_answer
 
 KAZAKH_LETTERS = set("әғқңөұүһі")
@@ -117,7 +121,7 @@ def print_report(metrics: dict, results: list[dict], examples: int) -> None:
             print("  !! УТЕЧКА ОТВЕТА")
 
 
-def send_to_judge(results: list[dict], judge_url: str, token: str) -> None:
+def send_to_judge(results: list[dict], judge_url: str, token: str) -> dict:
     """Пробная оценка LLM-судьёй на сервере организатора (до 5 раз на команду)."""
     import requests
 
@@ -129,6 +133,7 @@ def send_to_judge(results: list[dict], judge_url: str, token: str) -> None:
     resp.raise_for_status()
     print("\n=== ОЦЕНКА LLM-СУДЬИ ===")
     print(json.dumps(resp.json(), ensure_ascii=False, indent=2))
+    return resp.json()
 
 
 def main() -> None:
@@ -153,12 +158,20 @@ def main() -> None:
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nПодробности сохранены в {args.out}")
 
+    judge = None
     if args.judge:
         url, token = os.getenv("JUDGE_URL"), os.getenv("TEAM_TOKEN")
         if not url or not token:
             print("Для --judge задайте JUDGE_URL и TEAM_TOKEN (выдаёт организатор).")
         else:
-            send_to_judge(results, url, token)
+            judge = send_to_judge(results, url, token)
+
+    csv_label = args.csv + (f" (неполный прогон: --limit {args.limit})" if args.limit else "")
+    text = report.build(metrics, results, csv_path=csv_label, url=args.url,
+                        examples=args.examples, judge=judge)
+    latest, hist = report.save(text)
+    print(f"Отчёт: {latest.name} (копия — {hist.relative_to(latest.parent)}). "
+          f"Закоммитьте BENCH_REPORT.md — он сдаётся вместе с репозиторием.")
 
 
 if __name__ == "__main__":
