@@ -158,7 +158,7 @@ MIT
 
 - Базовая модель: Qwen3.5-0.8B (без замены, как требует ТЗ).
 - Дообучение: LoRA/SFT в Kaggle на GPU T4 x2, данные — `data/train.csv` (2000 записей с эталонными ответами). Ноутбук в репозитории: [`kaggle/finetune_qwen35_08b.ipynb`](kaggle/finetune_qwen35_08b.ipynb) — обучает на одной T4, затем merge LoRA, бенч на `data/check.csv` и экспорт GGUF Q8_0.
-- Kaggle-ноутбук (запуск): `https://www.kaggle.com/code/ВАШ_ЛОГИН/НАЗВАНИЕ-НОУТБУКА` — замените на свою ссылку перед сдачей.
+- Kaggle-ноутбук: https://www.kaggle.com/code/daniellaflores/notebookdbcebc8c8c
 - Сборка CPU: merged-модель конвертируется в GGUF и квантуется в Q8_0 (`--outtype q8_0`), файл кладётся в `models/model.gguf`.
 - Сервис: FastAPI `POST /tutor`, бэкенд llamacpp в Docker; промпт в `prompts/system.txt`; few-shot подбираются по языку, предмету и близости задачи.
 - Защита от утечек: `app/leak.py` + `remove_leaks` в `app/tutor.py`; при утечке шаг/диагноз заменяются безопасным текстом.
