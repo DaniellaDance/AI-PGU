@@ -99,7 +99,7 @@ curl -s localhost:8000/tutor -H 'Content-Type: application/json' -d '{
 | `hf` | локально, для отладки | `transformers` и `torch`; `MODEL_ID` — имя модели или папка с весами |
 | `llamacpp` | Docker-образ | запущенный llama-server (`LLAMA_URL`) с GGUF-моделью |
 
-Другие переменные: `FEWSHOT_K` — сколько примеров из CSV подставлять в промпт (по умолчанию 2), `MAX_NEW_TOKENS` — лимит длины ответа (256).
+Другие переменные: `FEWSHOT_K` — сколько примеров из CSV подставлять в промпт (по умолчанию 0, чтобы контекст совпадал с обучением), `MAX_NEW_TOKENS` — лимит длины ответа (256).
 
 ## Метрики бенча
 
@@ -160,7 +160,7 @@ MIT
 - Дообучение: LoRA/SFT в Kaggle на GPU T4 x2, данные — `data/train.csv` (2000 записей с эталонными ответами). Ноутбук в репозитории: [`kaggle/finetune_qwen35_08b.ipynb`](kaggle/finetune_qwen35_08b.ipynb) — обучает на одной T4, затем merge LoRA, бенч на `data/check.csv` и экспорт GGUF Q8_0.
 - Kaggle-ноутбук: https://www.kaggle.com/code/daniellaflores/notebookdbcebc8c8c
 - Сборка CPU: merged-модель конвертируется в GGUF и квантуется в Q8_0 (`--outtype q8_0`), файл кладётся в `models/model.gguf`.
-- Сервис: FastAPI `POST /tutor`, бэкенд llamacpp в Docker; промпт в `prompts/system.txt`; few-shot подбираются по языку, предмету и близости задачи.
+- Сервис: FastAPI `POST /tutor`, бэкенд llamacpp в Docker; промпт в `prompts/system.txt`; few-shot отключены (`FEWSHOT_K=0`) для совпадения контекста с обучением.
 - Защита от утечек: `app/leak.py` + `remove_leaks` в `app/tutor.py`; при утечке шаг/диагноз заменяются безопасным текстом.
 - Автономность: образ работает без сети на 4 CPU / 8 ГБ RAM; все данные и веса внутри образа.
 
